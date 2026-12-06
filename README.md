@@ -38,7 +38,7 @@ docker compose up -d --build
 | № | Задание | Где искать |
 |---|---|---|
 | 3 | Система миграции БД (Flyway) | `migrations/V1__*.sql`, `migrations/V2__*.sql`, сервис `flyway` в `docker-compose.yml` |
-| 4 | Асинхронное взаимодействие (PG LISTEN/NOTIFY) | 🟡 в работе — `backend/app/events.py`, `worker/worker/main.py` |
+| 4 | Асинхронное взаимодействие (PG LISTEN/NOTIFY) | ✅ `backend/app/events.py`, `worker/worker/main.py`, `worker/worker/sentiment.py` — `pg_notify('review_created', ...)` → LISTEN в worker → запись в `analysis_results` |
 | 5 | Документация + mermaid | ✅ `docs/architecture.md`, `docs/deployment.md`, `docs/user-guide.md` (этот файл) |
 | 6 | Хранилище секретов (Vault) | 🟡 в работе — `backend/app/secrets.py`, сервисы `vault` в `docker-compose.yml` |
 | 7 | ABAC | 🟡 в работе — `abac-service/` |

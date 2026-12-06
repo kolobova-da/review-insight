@@ -73,7 +73,7 @@ sequenceDiagram
     W->>DB: UPDATE review SET processed=true
 ```
 
-> _PG NOTIFY и обработка в worker реализуются в Лабораторной №4. В текущей версии worker — заглушка._
+> **Реализовано** (Lab 4): `backend` публикует `pg_notify('review_created', <id>)` после INSERT отзыва. `worker` через `asyncpg` слушает канал `review_created`, при событии классифицирует тональность и сохраняет результат в `analysis_results`.
 
 ## Схема развёртывания
 

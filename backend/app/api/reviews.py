@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db import get_session
+from app.events import notify_review_created
 from app.models import Product, Review
 from app.schemas import ReviewCreate, ReviewOut
 
@@ -43,10 +44,11 @@ async def create_review(payload: ReviewCreate, session: AsyncSession = Depends(g
         reviewed_at=payload.reviewed_at,
     )
     session.add(review)
-    await session.commit()
+    await session.flush()  # получаем review.id, INSERT ещё не закоммичен
 
-    # Lab 4: здесь появится pg_notify('review_created', review.id)
-    # Пока просто возвращаем созданный отзыв.
+    # Lab 4: публикуем событие — сработает при commit
+    await notify_review_created(session, review.id)
+    await session.commit()
 
     res = await session.execute(
         select(Review).options(selectinload(Review.analysis)).where(Review.id == review.id)
