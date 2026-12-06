@@ -100,6 +100,42 @@ docker compose logs flyway | Select-String "Successfully applied"
 | `Internal Server Error ... /dockerDesktopLinuxEngine` | Зависание WSL-движка      | В админ-PowerShell: `wsl --shutdown`, затем перезапустить Docker Desktop |
 | Flyway `Exited (1)`                                   | Ошибка в SQL-миграции     | `docker compose logs flyway` — там ошибка и номер строки                 |
 
-## Секреты (Lab 6)
+## Секреты (Lab 6 — HashiCorp Vault)
 
-> В текущей версии креды БД в `.env`. В Лабораторной №6 `DATABASE_URL` переедет в **HashiCorp Vault**, в `.env` останутся только `VAULT_ADDR` и `VAULT_TOKEN`.
+Креды БД хранятся **в Vault**, а не в `.env`. Приложение читает их при старте.
+
+### Как это устроено
+
+- Сервис `vault` — HashiCorp Vault 1.16 в **dev-режиме** (порт 8200).
+- Сервис `vault-init` — одноразовый контейнер, кладёт секрет `secret/review-insight` с полем `database_url`.
+- `backend/app/secrets.py` — читает секрет через `hvac` и переопределяет `settings.database_url` **до** создания SQLAlchemy engine.
+- В `.env` (и `.env.example`) хранятся **только** `VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_SECRET_PATH`.
+
+### Проверка
+
+Посмотреть секрет в Vault:
+
+```bash
+docker compose exec vault vault kv get secret/review-insight
+```
+
+Проверить, что backend загрузил URL из Vault:
+
+```bash
+docker compose logs backend | Select-String "database_url загружен"
+```
+
+Изменить секрет (без перезапуска Vault):
+
+```bash
+docker compose exec vault vault kv put secret/review-insight database_url='postgresql+asyncpg://postgres:postgres@postgres:5432/reviews'
+```
+
+### Важно
+
+**Dev-режим Vault** — только для локальной разработки и демонстрации. В production используется:
+- `vault server` с TLS и файлом конфигурации;
+- аутентификация через AppRole/Kubernetes;
+- хранилище секретов в PostgreSQL/Consul с auto-unseal.
+
+`dev-root-token` — публично известный токен dev-режима, **нельзя** использовать в production.

@@ -28,16 +28,52 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
+  # ---------- Лабораторная №6: Vault (dev) ----------
+  vault:
+    image: hashicorp/vault:1.16
+    cap_add: [IPC_LOCK]
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: dev-root-token
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    ports: ["8200:8200"]
+    command: server -dev
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "vault status -address=http://127.0.0.1:8200 || if [ $? -eq 2 ]; then exit 0; else exit 1; fi",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Одноразовый контейнер — кладёт секрет в Vault
+  vault-init:
+    image: hashicorp/vault:1.16
+    depends_on:
+      vault: { condition: service_healthy }
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: dev-root-token
+    entrypoint: ["/bin/sh"]
+    command:
+      - -c
+      - |
+        vault kv put secret/review-insight database_url="postgresql+asyncpg://postgres:postgres@postgres:5432/reviews"
+
   # ---------- Приложение №1: backend ----------
   backend:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/reviews
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: dev-root-token
+      VAULT_SECRET_PATH: review-insight
     ports: ["8000:8000"]
     depends_on:
       flyway: { condition: service_completed_successfully }
+      vault-init: { condition: service_completed_successfully }
 
-  # ---------- Приложение №2: worker (заготовка под Lab 4) ----------
+  # ---------- Приложение №2: worker ----------
   worker:
     build: ./worker
     environment:
@@ -45,7 +81,7 @@ services:
     depends_on:
       flyway: { condition: service_completed_successfully }
 
-  # ---------- Приложение №3: abac-service (заготовка под Lab 7) ----------
+  # ---------- Приложение №3: abac-service ----------
   abac-service:
     build: ./abac-service
     ports: ["8001:8001"]
