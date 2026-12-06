@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: reviews
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d reviews"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # ---------- Лабораторная №3: Flyway ----------
+  flyway:
+    image: redgate/flyway:10-alpine
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/reviews
+      FLYWAY_USER: postgres
+      FLYWAY_PASSWORD: postgres
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+    volumes:
+      - ./migrations:/flyway/sql
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # ---------- Приложение №1: backend ----------
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/reviews
+    ports: ["8000:8000"]
+    depends_on:
+      flyway: { condition: service_completed_successfully }
+
+  # ---------- Приложение №2: worker (заготовка под Lab 4) ----------
+  worker:
+    build: ./worker
+    environment:
+      PG_DSN: postgresql://postgres:postgres@postgres:5432/reviews
+    depends_on:
+      flyway: { condition: service_completed_successfully }
+
+  # ---------- Приложение №3: abac-service (заготовка под Lab 7) ----------
+  abac-service:
+    build: ./abac-service
+    ports: ["8001:8001"]
+
+volumes:
+  pgdata:
