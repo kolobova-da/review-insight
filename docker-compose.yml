@@ -13,7 +13,22 @@ services:
       timeout: 3s
       retries: 20
 
-  # ---------- Лабораторная №3: Flyway ----------
+  # ---------- Lab 7: создаём БД `abac` отдельным контейнером ----------
+  abac-db-init:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: postgres
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Creating database 'abac' if not exists..."
+        psql -h postgres -U postgres -d postgres -tc "SELECT 1 FROM pg_database WHERE datname='abac'" | grep -q 1 \
+          || psql -h postgres -U postgres -d postgres -c "CREATE DATABASE abac"
+        echo "OK: abac database ready"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # ---------- Lab 3: Flyway для reviews ----------
   flyway:
     image: redgate/flyway:10-alpine
     command: migrate
@@ -21,14 +36,29 @@ services:
       FLYWAY_URL: jdbc:postgresql://postgres:5432/reviews
       FLYWAY_USER: postgres
       FLYWAY_PASSWORD: postgres
-      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql/reviews
       FLYWAY_BASELINE_ON_MIGRATE: "true"
     volumes:
       - ./migrations:/flyway/sql
     depends_on:
       postgres: { condition: service_healthy }
 
-  # ---------- Лабораторная №6: Vault (dev) ----------
+  # ---------- Lab 7: Flyway для abac ----------
+  abac-flyway:
+    image: redgate/flyway:10-alpine
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/abac
+      FLYWAY_USER: postgres
+      FLYWAY_PASSWORD: postgres
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql/abac
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+    volumes:
+      - ./migrations:/flyway/sql
+    depends_on:
+      abac-db-init: { condition: service_completed_successfully }
+
+  # ---------- Lab 6: Vault ----------
   vault:
     image: hashicorp/vault:1.16
     cap_add: [IPC_LOCK]
@@ -47,7 +77,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # Одноразовый контейнер — кладёт секрет в Vault
   vault-init:
     image: hashicorp/vault:1.16
     depends_on:
@@ -60,6 +89,7 @@ services:
       - -c
       - |
         vault kv put secret/review-insight database_url="postgresql+asyncpg://postgres:postgres@postgres:5432/reviews"
+        vault kv put secret/abac database_url="postgresql+asyncpg://postgres:postgres@postgres:5432/abac"
 
   # ---------- Приложение №1: backend ----------
   backend:
@@ -84,7 +114,14 @@ services:
   # ---------- Приложение №3: abac-service ----------
   abac-service:
     build: ./abac-service
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: dev-root-token
+      VAULT_SECRET_PATH: abac
     ports: ["8001:8001"]
+    depends_on:
+      abac-flyway: { condition: service_completed_successfully }
+      vault-init: { condition: service_completed_successfully }
 
 volumes:
   pgdata:
